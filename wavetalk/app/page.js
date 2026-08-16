@@ -5,10 +5,11 @@ import ChatRoom from "./components/ChatRoom";
 
 export default function Page() {
   const chat = useChatSocket();
+  const inRoom = chat.status === "joined" || chat.status === "disconnected";
 
   return (
     <main className="h-screen bg-slate-100 flex items-center justify-center p-4">
-      {chat.status === "joined" ? (
+      {inRoom ? (
         <ChatRoom {...chat} />
       ) : (
         <JoinScreen

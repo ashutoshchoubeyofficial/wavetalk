@@ -2,12 +2,13 @@
 import { useRef, useEffect } from "react";
 import Message from "./Message";
 
-export default function MessageList({ messages, me, typers }) {
+export default function MessageList({ messages, me, typers, receipts, reactions, onReact }) {
   const box = useRef(null);
   const pinned = useRef(true);
 
   const onScroll = () => {
     const el = box.current;
+    if (!el) return;
     pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
   };
 
@@ -15,13 +16,13 @@ export default function MessageList({ messages, me, typers }) {
     if (pinned.current && box.current) {
       box.current.scrollTop = box.current.scrollHeight;
     }
-  }, [messages, typers]);
+  }, [messages, typers, reactions]);
 
   return (
     <div ref={box} onScroll={onScroll} className="flex-1 overflow-y-auto px-5 py-4">
       {messages.length === 0 && (
         <p className="text-center text-sm text-slate-400 mt-8">
-          No messages yet — say hi.
+          No messages yet - say hi.
         </p>
       )}
 
@@ -30,6 +31,9 @@ export default function MessageList({ messages, me, typers }) {
           key={m.id}
           msg={m}
           me={me}
+          receipt={receipts[m.id]}
+          reactions={reactions[m.id]}
+          onReact={onReact}
           grouped={
             i > 0 &&
             messages[i - 1].type === "message" &&
@@ -42,7 +46,7 @@ export default function MessageList({ messages, me, typers }) {
 
       {typers.length > 0 && (
         <p className="text-xs text-slate-400 italic mt-1">
-          {typers.join(", ")} {typers.length === 1 ? "is" : "are"} typing…
+          {typers.join(", ")} {typers.length === 1 ? "is" : "are"} typing...
         </p>
       )}
     </div>

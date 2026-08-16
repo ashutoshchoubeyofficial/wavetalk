@@ -3,7 +3,10 @@ import UserList from "./UserList";
 import MessageList from "./MessageList";
 import Composer from "./Composer";
 
-export default function ChatRoom({ messages, users, typers, me, status, send, signalTyping }) {
+export default function ChatRoom({
+  messages, users, typers, receipts, reactions, me, status,
+  send, react, signalTyping,
+}) {
   const live = status === "joined";
 
   return (
@@ -14,18 +17,26 @@ export default function ChatRoom({ messages, users, typers, me, status, send, si
           <p className="text-xs text-slate-500">{users.length} online</p>
         </div>
         <span
-          className={`text-xs px-3 py-1 rounded-full ${
-            live ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
-          }`}
+          className={
+            "text-xs px-3 py-1 rounded-full " +
+            (live ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")
+          }
         >
-          {live ? "connected" : "disconnected"}
+          {live ? "connected" : "reconnecting..."}
         </span>
       </header>
 
       <div className="flex flex-1 min-h-0">
         <UserList users={users} me={me} />
         <div className="flex-1 flex flex-col min-w-0">
-          <MessageList messages={messages} me={me} typers={typers} />
+          <MessageList
+            messages={messages}
+            me={me}
+            typers={typers}
+            receipts={receipts}
+            reactions={reactions}
+            onReact={react}
+          />
           <Composer onSend={send} onTyping={signalTyping} disabled={!live} />
         </div>
       </div>

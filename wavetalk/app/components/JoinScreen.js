@@ -1,11 +1,25 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function JoinScreen({ onJoin, error, busy }) {
   const [name, setName] = useState("");
 
+  // Pehle render ke baad padho. Render ke dauraan padhne se
+  // server aur client ka HTML alag ho jaata hai.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("wavetalk:name");
+      if (saved) setName(saved);
+    } catch {}
+  }, []);
+
   const submit = () => {
     if (name.trim().length >= 2) onJoin(name.trim());
+  };
+
+  const forget = () => {
+    try { localStorage.removeItem("wavetalk:name"); } catch {}
+    setName("");
   };
 
   return (
@@ -32,8 +46,17 @@ export default function JoinScreen({ onJoin, error, busy }) {
         disabled={busy || name.trim().length < 2}
         className="w-full mt-4 py-2.5 rounded-lg bg-slate-900 text-white disabled:opacity-40"
       >
-        {busy ? "Connecting…" : "Join the room"}
+        {busy ? "Connecting..." : "Join the room"}
       </button>
+
+      {name && (
+        <button
+          onClick={forget}
+          className="w-full mt-2 py-1.5 text-xs text-slate-400 hover:text-slate-600"
+        >
+          Use a different name
+        </button>
+      )}
     </div>
   );
 }

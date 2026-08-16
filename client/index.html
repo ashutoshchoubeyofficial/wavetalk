@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Room 1 — group chat</title>
+<style>
+  :root{
+    --paper:#E7EAEE; --surface:#FFFFFF; --ink:#14202C; --muted:#647585;
+    --rule:#D2D8DE; --self:#1F5C8B; --signal:#A8621B; --live:#2E7D5B;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Consolas, monospace;
+    --sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:var(--paper); color:var(--ink); font-family:var(--sans);
+    display:flex; align-items:center; justify-content:center; padding:16px;
+  }
+
+  /* ---------- shell ---------- */
+  .app{
+    width:min(900px,100%); height:min(720px,100%);
+    background:var(--surface); border:1px solid var(--rule);
+    display:grid; grid-template-rows:auto 1fr auto; overflow:hidden;
+  }
+  header{
+    display:flex; align-items:baseline; gap:12px;
+    padding:14px 18px; border-bottom:1px solid var(--rule);
+  }
+  header h1{
+    margin:0; font-family:var(--mono); font-size:14px; font-weight:600;
+    letter-spacing:.14em; text-transform:uppercase;
+  }
+  .status{
+    margin-left:auto; font-family:var(--mono); font-size:11px;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--muted);
+    display:flex; align-items:center; gap:7px;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+  .status[data-state="open"] .dot{background:var(--live)}
+  .status[data-state="open"]{color:var(--live)}
+  .status[data-state="lost"] .dot{background:var(--signal)}
+  .status[data-state="lost"]{color:var(--signal)}
+
+  /* ---------- gate ---------- */
+  .gate{grid-row:2 / 4; display:flex; flex-direction:column; justify-content:center; padding:0 18px; gap:14px}
+  .gate p{margin:0; color:var(--muted); font-size:14px; max-width:38ch}
+  .gate .row{display:flex; gap:8px; max-width:420px}
+
+  /* ---------- log ---------- */
+  .log{overflow-y:auto; padding:16px 18px; display:flex; flex-direction:column; gap:10px}
+  .line{display:grid; grid-template-columns:52px 1fr; gap:12px; align-items:baseline}
+  .time{font-family:var(--mono); font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .who{font-family:var(--mono); font-size:12px; font-weight:600; letter-spacing:.02em}
+  .line.self .who{color:var(--self)}
+  .text{font-size:15px; line-height:1.45; word-wrap:break-word; overflow-wrap:anywhere; white-space:pre-wrap}
+
+  /* signature: system events break the column as a ruled marginal note */
+  .event{
+    display:flex; align-items:center; gap:12px; color:var(--signal);
+    font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+  }
+  .event::before,.event::after{content:""; height:1px; background:var(--rule); flex:1}
+
+  /* ---------- roster ---------- */
+  .roster{
+    border-top:1px solid var(--rule); padding:8px 18px;
+    font-family:var(--mono); font-size:11px; color:var(--muted);
+    letter-spacing:.06em; display:flex; gap:8px; flex-wrap:wrap;
+  }
+  .roster b{color:var(--ink); font-weight:600}
+
+  /* ---------- composer ---------- */
+  form{display:flex; gap:8px; padding:12px 18px; border-top:1px solid var(--rule)}
+  input{
+    flex:1; min-width:0; padding:10px 12px; font:inherit; font-size:15px; color:var(--ink);
+    background:var(--paper); border:1px solid var(--rule); outline-offset:2px;
+  }
+  input:focus-visible,button:focus-visible{outline:2px solid var(--self)}
+  button{
+    padding:10px 18px; font-family:var(--mono); font-size:12px; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--surface); background:var(--ink);
+    border:1px solid var(--ink); cursor:pointer;
+  }
+  button:hover{background:var(--self); border-color:var(--self)}
+  button:disabled{background:var(--muted); border-color:var(--muted); cursor:not-allowed}
+  [hidden]{display:none !important}
+  @media (max-width:520px){ .line{grid-template-columns:44px 1fr; gap:8px} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Room 1</h1>
+    <span class="status" id="status" data-state="idle"><span class="dot"></span><span id="statusText">offline</span></span>
+  </header>
+
+  <!-- name gate -->
+  <section class="gate" id="gate">
+    <p>Pick a name your classmates will recognise. Everyone in this room sees every message.</p>
+    <div class="row">
+      <input id="nameInput" maxlength="20" placeholder="Your name" autocomplete="off" autofocus>
+      <button id="joinBtn">Join</button>
+    </div>
+  </section>
+
+  <!-- chat -->
+  <div class="log" id="log" hidden></div>
+  <div class="roster" id="roster" hidden></div>
+  <form id="composer" hidden>
+    <input id="msgInput" maxlength="500" placeholder="Write a message" autocomplete="off">
+    <button type="submit" id="sendBtn">Send</button>
+  </form>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const clock = ts => new Date(ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+
+let ws, me = null, joined = false;
+
+/* ---- rendering ---- */
+function addMessage({username, text, ts}) {
+  const el = document.createElement('div');
+  el.className = 'line' + (username === me ? ' self' : '');
+  el.innerHTML = `<span class="time"></span><span><span class="who"></span> <span class="text"></span></span>`;
+  el.querySelector('.time').textContent = clock(ts);
+  el.querySelector('.who').textContent  = username;
+  el.querySelector('.text').textContent = text;
+  append(el);
+}
+function addEvent(text) {
+  const el = document.createElement('div');
+  el.className = 'event';
+  el.append(document.createTextNode(text));
+  append(el);
+}
+function append(el) {
+  const log = $('log');
+  const pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  log.appendChild(el);
+  if (pinned) log.scrollTop = log.scrollHeight;
+}
+function setStatus(state, text) {
+  $('status').dataset.state = state;
+  $('statusText').textContent = text;
+  $('sendBtn').disabled = state !== 'open';
+}
+
+/* ---- connection ---- */
+function connect() {
+  setStatus('idle', 'connecting');
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+
+  ws.onopen = () => {
+    setStatus('open', 'connected');
+    ws.send(JSON.stringify({ type: 'join', username: me }));
+  };
+
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'welcome') {
+      me = msg.username;                       // server may have de-duplicated it
+      if (!joined) { joined = true; addEvent(`you joined as ${me}`); }
+    }
+    else if (msg.type === 'chat')   addMessage(msg);
+    else if (msg.type === 'system') addEvent(msg.text);
+    else if (msg.type === 'users')  $('roster').innerHTML =
+      `<b>${msg.users.length} online</b>` + msg.users.map(u => `<span>${u.replace(/</g,'&lt;')}</span>`).join('');
+  };
+
+  // Server stopped or network dropped — say so plainly, then retry.
+  ws.onclose = () => {
+    setStatus('lost', 'reconnecting');
+    $('roster').innerHTML = '<b>0 online</b>';
+    setTimeout(connect, 2000);
+  };
+}
+
+/* ---- events ---- */
+$('joinBtn').onclick = () => {
+  const name = $('nameInput').value.trim();
+  if (!name) return $('nameInput').focus();
+  me = name;
+  $('gate').hidden = true;
+  ['log','roster','composer'].forEach(id => $(id).hidden = false);
+  $('msgInput').focus();
+  connect();
+};
+$('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
+
+$('composer').onsubmit = e => {
+  e.preventDefault();
+  const text = $('msgInput').value.trim();
+  if (!text || ws?.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'chat', text }));
+  $('msgInput').value = '';
+};
+</script>
+</body>
+</html>

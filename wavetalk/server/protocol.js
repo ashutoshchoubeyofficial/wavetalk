@@ -1,16 +1,25 @@
+// Client -> Server
 export const JOIN = "join";
 export const CHAT = "chat";
 export const TYPING = "typing";
+export const SEEN = "seen";
+export const REACT = "react";
 
+// Server -> Client
 export const JOIN_OK = "join_ok";
 export const JOIN_ERROR = "join_error";
 export const MESSAGE = "message";
 export const SYSTEM = "system";
 export const ROSTER = "roster";
 export const TYPING_UPDATE = "typing_update";
+export const HISTORY = "history";
+export const RECEIPT = "receipt";
+export const REACTIONS = "reactions";
 
 export const MAX_NAME = 16;
 export const MAX_MESSAGE = 500;
+
+export const ALLOWED_EMOJI = ["👍", "❤️", "😂", "🎉", "😮"];
 
 export function encode(type, payload = {}) {
   return JSON.stringify({ type, ...payload });
